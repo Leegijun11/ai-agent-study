@@ -8,3 +8,6 @@ __pycache__/
 
 # 03에서 내려받는 벤치마크 데이터 (저장소에 올리지 않는다)
 03-tool-selection-eval/data/
+
+# 03 실험 결과 (실행할 때마다 생김)
+03-tool-selection-eval/results/
