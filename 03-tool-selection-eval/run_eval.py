@@ -104,7 +104,10 @@ def sample(items: list[dict], category: str, n: int, seed: int) -> list[dict]:
 def ask(client, model: str, item: dict, args) -> tuple[list[dict], dict, str | None]:
     """LLM에게 한 번 묻고 (호출 목록, 토큰 사용량, 오류 메시지)를 돌려준다."""
     tools, name_map = to_openai_tools(item["function"], args.description_hint)
-    kwargs = dict(model=model, messages=item["question"][0], tools=tools, temperature=0)
+    messages = item["question"][0]
+    if args.system_prompt:  # 문제에 원래 system 메시지가 있어도 우리 지시를 맨 앞에 따로 둔다
+        messages = [{"role": "system", "content": args.system_prompt}] + messages
+    kwargs = dict(model=model, messages=messages, tools=tools, temperature=0)
     if args.tool_choice:
         kwargs["tool_choice"] = args.tool_choice
     try:
@@ -148,6 +151,7 @@ def main(client=None) -> None:
     ap.add_argument("--model", default=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"))
     ap.add_argument("--tool-choice", choices=["auto", "required", "none"], help="기본은 지정하지 않음(API 기본값)")
     ap.add_argument("--description-hint", default="", help="모든 도구 설명 끝에 덧붙일 문장 (조건 실험용)")
+    ap.add_argument("--system-prompt", default="", help="대화 맨 앞에 붙일 시스템 프롬프트 (조건 실험용)")
     ap.add_argument("--name", default="run", help="결과 파일 이름 (results/<name>.jsonl)")
     ap.add_argument("--smoke", action="store_true", help="범주마다 6문제, 1회만")
     ap.add_argument("--dry-run", action="store_true", help="API를 부르지 않고 문제와 도구 변환만 확인")
@@ -190,7 +194,7 @@ def main(client=None) -> None:
             for i, item in enumerate(selected, 1):
                 calls, usage, error = ask(client, args.model, item, args)
                 row = {"id": item["id"], "category": item["category"], "repeat": rep, "model": args.model,
-                       "hint": args.description_hint, "calls": calls, "correct": bool(error is None and grade(calls, item["gold"])),
+                       "hint": args.description_hint, "system": args.system_prompt, "calls": calls, "correct": bool(error is None and grade(calls, item["gold"])),
                        "usage": usage, "error": error}
                 rows.append(row)
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
