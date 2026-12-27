@@ -26,10 +26,15 @@ class FakeClient:
     def __init__(self, items, mode):
         self.by_tool = {}
         for it in items:
-            self.by_tool[json.dumps(it["question"][0], sort_keys=True)] = it
+            self.by_tool[self.key(it["question"][0], [f["name"].replace(".", "_") for f in it["function"]])] = it
         self.mode = mode
         self.chat = NS(completions=NS(create=self.create))
         self.n = 0
+
+    @staticmethod
+    def key(messages, tool_names):
+        """같은 메시지가 여러 문제에 나오므로(live_multiple 12묶음) 도구 이름도 함께 키로 쓴다."""
+        return json.dumps([messages, sorted(tool_names)], sort_keys=True)
 
     def create(self, **kw):
         self.n += 1
@@ -38,7 +43,7 @@ class FakeClient:
             assert __import__("re").fullmatch(r"[A-Za-z0-9_-]{1,64}", t["function"]["name"]), t["function"]["name"]
         if self.mode == "error":
             raise RuntimeError("fake api error")
-        item = self.by_tool[json.dumps(kw["messages"], sort_keys=True)]
+        item = self.by_tool[self.key(kw["messages"], [t["function"]["name"] for t in kw["tools"]])]
         if self.mode == "perfect":
             calls = perfect_calls(item["gold"])
         elif self.mode == "always_call":  # irrelevance에서도 첫 도구를 부름
@@ -95,19 +100,19 @@ def main():
     print("표본 고정 통과")
 
     # 3) 정답 그대로 / 호출 안 함 / 항상 호출 / 오류
-    cats = ["simple", "parallel", "irrelevance"]
+    cats = ["simple", "parallel", "irrelevance", "live_multiple", "live_irrelevance"]
     rows, c = run("perfect", cats, 5)
     ok = {cat: sum(r["correct"] for r in rows if r["category"] == cat) for cat in cats}
-    assert ok == {"simple": 5, "parallel": 5, "irrelevance": 5}, ok  # 정답이 [](호출 금지)인 irrelevance는 호출 안 하는 게 정답
+    assert ok == {"simple": 5, "parallel": 5, "irrelevance": 5, "live_multiple": 5, "live_irrelevance": 5}, ok  # 정답이 [](호출 금지)인 irrelevance는 호출 안 하는 게 정답
     print("정답대로 호출 통과", ok)
     rows, _ = run("wrong", cats, 5)
     ok = {cat: sum(r["correct"] for r in rows if r["category"] == cat) for cat in cats}
-    assert ok == {"simple": 0, "parallel": 0, "irrelevance": 5}, ok  # 아무것도 안 부르면 irrelevance만 맞음
+    assert ok == {"simple": 0, "parallel": 0, "irrelevance": 5, "live_multiple": 0, "live_irrelevance": 5}, ok  # 아무것도 안 부르면 irrelevance만 맞음
     print("호출 안 함 통과", ok)
     rows, _ = run("always_call", ["irrelevance"], 5)
     assert sum(r["correct"] for r in rows) == 0
     rows, _ = run("error", cats, 5)
-    assert all(r["error"] and not r["correct"] for r in rows) and len(rows) == 15
+    assert all(r["error"] and not r["correct"] for r in rows) and len(rows) == 25
     print("오류 처리 통과 (오류는 error에 기록, 정답률 분모에서 제외)")
 
 

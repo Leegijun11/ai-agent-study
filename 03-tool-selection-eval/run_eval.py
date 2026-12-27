@@ -24,6 +24,8 @@ HERE = Path(__file__).parent
 
 # 개발용(dev) 범주별 문제 수. README의 설계: BFCL 합성 범주만 쓴다.
 DEV_PLAN = {"simple": 30, "multiple": 50, "parallel": 40, "parallel_multiple": 40, "irrelevance": 40}
+# 최종용 A(BFCL live) 범주별 문제 수. 작은 범주(live_parallel 16, live_parallel_multiple 24)는 전부 쓴다.
+FINAL_A_PLAN = {"live_simple": 60, "live_multiple": 100, "live_parallel": 16, "live_parallel_multiple": 24, "live_irrelevance": 100}
 SMOKE_N = 6
 NO_ANSWER_FILE = {"irrelevance", "live_irrelevance"}  # 정답 파일이 없는 범주 (live_relevance는 정답 값이 없어 쓰지 않는다)
 GOLD_EMPTY = {"irrelevance", "live_irrelevance"}  # 정답 = 아무 도구도 부르지 않기
@@ -144,7 +146,8 @@ def main(client=None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", type=Path, default=HERE / "data")
-    ap.add_argument("--categories", nargs="+", help="범주 이름. 기본은 개발용 5개")
+    ap.add_argument("--plan", choices=["dev", "final_a"], default="dev", help="어느 문제 묶음을 쓸지 (dev: BFCL 합성, final_a: BFCL live)")
+    ap.add_argument("--categories", nargs="+", help="범주 이름. 기본은 --plan의 범주 전부")
     ap.add_argument("--n", type=int, help="범주마다 문제 수. 기본은 DEV_PLAN 값(--smoke면 6)")
     ap.add_argument("--repeat", type=int, default=1, help="같은 문제를 몇 번 반복할지")
     ap.add_argument("--seed", type=int, default=0)
@@ -157,7 +160,8 @@ def main(client=None) -> None:
     ap.add_argument("--dry-run", action="store_true", help="API를 부르지 않고 문제와 도구 변환만 확인")
     args = ap.parse_args()
 
-    plan = {c: DEV_PLAN.get(c, 30) for c in (args.categories or DEV_PLAN)}
+    base_plan = FINAL_A_PLAN if args.plan == "final_a" else DEV_PLAN
+    plan = {c: base_plan.get(c, 30) for c in (args.categories or base_plan)}
     if args.smoke:
         plan = {c: SMOKE_N for c in plan}
         args.repeat = 1
