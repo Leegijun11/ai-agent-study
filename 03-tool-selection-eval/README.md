@@ -197,13 +197,9 @@ python 03-tool-selection-eval/summarize_data.py     # 위 숫자를 다시 계�
   - 해석: "옛날 모델이라서 못 한다"는 가설은 이 비교에서 지지되지 않는다. 같은 가격대의 새 모델이 더 낮게 나왔다. 다만 추론을 끈 채로 잰 것이고 모델 하나, 1회라서 "새 모델이 나쁘다"로 일반화할 수 없다. 더 큰 모델과 추론을 켠 조건은 아직 재지 않았다.
   - 비용: 개발용 $0.012, 최종용 A $0.023.
 
-## 모델 비교 2: gpt-6-luna에 실험 B(호출 금지 프롬프트) 적용 (실행 전에 적어 둠)
+## 모델 비교 2: gpt-6-luna에 실험 B 적용 (하지 않기로 함)
 
-- **질문**: gpt-6-luna의 주된 약점이 "부르면 안 되는데 호출함"이라면, 같은 시스템 프롬프트가 4o-mini보다 더 크게 도움이 되는가. 반대로 필요한 호출을 안 하는 부작용도 더 커지는가.
-- **바꾸는 것 하나**: 실험 B와 같은 시스템 프롬프트. 모델은 gpt-6-luna(`--reasoning-effort none`)이고 비교 기준은 gpt-6-luna baseline이다. 문제는 개발용 200개와 최종용 A 300개로 앞과 같다.
-- **예상(실행 전)**: live_irrelevance와 irrelevance는 크게 올라 4o-mini baseline 수준(live 70%, 개발 77.5%) 이상이 된다. 정답이 있는 문제(simple, multiple, parallel 계열)는 4o-mini 때처럼 내려가며, 그 폭이 더 클 수도 있다. 전체는 올라간다.
-- **실행**: `python run_eval.py --model gpt-6-luna --reasoning-effort none --system-prompt "<실험 B 문장>" --name dev_sys_gpt6luna`와 `--plan final_a --name final_a_sys_gpt6luna`. 비교는 gpt-6-luna baseline 대 이 결과.
-- **결과**: (아직 실행하지 않음)
+실험 B(호출 금지 프롬프트)의 효과와 부작용은 gpt-4o-mini에서 이미 확인했다. gpt-6-luna에 한 번 더 돌려도 얻는 정보가 "모델이 달라도 같은 방향인가" 하나뿐이라서 하지 않았다. 따라서 실험 B의 결론은 gpt-4o-mini에서만 확인된 것이다. 더 큰 모델(예: gpt-6.1-terra)과 추론을 켠 조건은 비용 때문에 재지 않았다.
 
 ## 한계
 
