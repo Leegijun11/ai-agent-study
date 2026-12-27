@@ -31,7 +31,8 @@ NO_ANSWER_FILE = {"irrelevance", "live_irrelevance"}  # 정답 파일이 없는 
 GOLD_EMPTY = {"irrelevance", "live_irrelevance"}  # 정답 = 아무 도구도 부르지 않기
 
 # 100만 토큰당 달러 (제3자 집계 기준이라 달라졌을 수 있음)
-PRICE = {"gpt-4o-mini": (0.15, 0.60)}
+PRICE = {"gpt-4o-mini": (0.15, 0.60), "gpt-6-luna": (0.10, 0.50), "gpt-5.6-luna": (0.20, 1.20), "gpt-6.1-terra": (1.00, 5.00),
+         "gpt-4.1-mini": (0.40, 1.60), "gpt-4.1": (2.00, 8.00)}
 
 TYPE_MAP = {"dict": "object", "float": "number", "tuple": "array"}
 
@@ -110,6 +111,8 @@ def ask(client, model: str, item: dict, args) -> tuple[list[dict], dict, str | N
     if args.system_prompt:  # 문제에 원래 system 메시지가 있어도 우리 지시를 맨 앞에 따로 둔다
         messages = [{"role": "system", "content": args.system_prompt}] + messages
     kwargs = dict(model=model, messages=messages, tools=tools, temperature=0)
+    if args.reasoning_effort:
+        kwargs["reasoning_effort"] = args.reasoning_effort
     if args.tool_choice:
         kwargs["tool_choice"] = args.tool_choice
     try:
@@ -155,6 +158,7 @@ def main(client=None) -> None:
     ap.add_argument("--tool-choice", choices=["auto", "required", "none"], help="기본은 지정하지 않음(API 기본값)")
     ap.add_argument("--description-hint", default="", help="모든 도구 설명 끝에 덧붙일 문장 (조건 실험용)")
     ap.add_argument("--system-prompt", default="", help="대화 맨 앞에 붙일 시스템 프롬프트 (조건 실험용)")
+    ap.add_argument("--reasoning-effort", choices=["none", "minimal", "low", "medium", "high"], help="추론 모델용. 기본은 지정하지 않음")
     ap.add_argument("--name", default="run", help="결과 파일 이름 (results/<name>.jsonl)")
     ap.add_argument("--smoke", action="store_true", help="범주마다 6문제, 1회만")
     ap.add_argument("--dry-run", action="store_true", help="API를 부르지 않고 문제와 도구 변환만 확인")
@@ -198,7 +202,7 @@ def main(client=None) -> None:
             for i, item in enumerate(selected, 1):
                 calls, usage, error = ask(client, args.model, item, args)
                 row = {"id": item["id"], "category": item["category"], "repeat": rep, "model": args.model,
-                       "hint": args.description_hint, "system": args.system_prompt, "calls": calls, "correct": bool(error is None and grade(calls, item["gold"])),
+                       "reasoning_effort": args.reasoning_effort, "hint": args.description_hint, "system": args.system_prompt, "calls": calls, "correct": bool(error is None and grade(calls, item["gold"])),
                        "usage": usage, "error": error}
                 rows.append(row)
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
