@@ -99,12 +99,33 @@ python 03-tool-selection-eval/summarize_data.py     # 위 숫자를 다시 계�
 | 퍼센트를 소수로 바꾸지 않음 (7%를 0.07 대신 7) | simple_137, multiple_132, parallel_173, parallel_19, parallel_multiple_69, parallel_multiple_163 (6개) |
 | 질문에 없는 값을 지어냄 / 도구가 못 하는 호출을 함 | irrelevance_169(날짜), irrelevance_109(영양분 질문에 물 계산 도구), irrelevance_56(DB와 테이블 이름), parallel_multiple_149(연도), parallel_multiple_37(인물 수), parallel_84(없는 질문의 호출 추가) |
 | 도구를 불러야 하는데 부르지 않고 되물음 | multiple_21, multiple_76 (2개) |
-| 정답 라벨이 이상하거나 채점이 엄격함 (LLM 응답이 합리적) | irrelevance_213, 182, 228, 86, 188(도구가 질문에 맞는데 정답은 호출 금지), multiple_193(장소 이름에 "Paris, France"를 덧붙임), parallel_multiple_141(정답 철자가 "Febuary") |
-| 애매하거나 아직 정하지 못함 | irrelevance_115, parallel_38(옵션이 두 호출 모두에 적용되는지), parallel_multiple_121(두 번째 그룹 인원 4 또는 5), multiple_92(두 호출로 나눔) |
+| 정답 라벨이 이상하거나 채점이 엄격함 (LLM 응답이 합리적) | irrelevance_213, 182, 228, 86, 188(도구가 질문에 맞는데 정답은 호출 금지), multiple_193(장소 이름에 "Paris, France"를 덧붙임), multiple_92("vegetarian"과 "gluten-free"를 두 호출로 나눔, 사용자 판정), parallel_multiple_141(정답 철자가 "Febuary") |
+| 애매하거나 아직 정하지 못함 | irrelevance_115, parallel_38(옵션이 두 호출 모두에 적용되는지), parallel_multiple_121(두 번째 그룹 인원 4 또는 5) |
 
 - 도구 설명이 단위를 알려 주지 않는 퍼센트 문제가 가장 많다. 도구 설명에 한 줄을 넣어 달라지는지 보는 "설명 힌트" 실험의 첫 후보다. 다만 틀린 문제에서 찾은 패턴이므로 개발용에서만 좋아 보일 수 있고, 최종용 A로 다시 확인해야 한다.
 - irrelevance 9문제 중 5개는 도구가 질문과 맞아 보인다. 그 5개를 맞은 것으로 치면 77.5%가 90%가 된다(단순 계산). 이 범주의 절대 수치는 믿기 어렵다. 조건끼리 비교는 같은 문제로 하므로 그대로 쓰되, 해석에 주의한다.
-- 판정이 갈린 것: irrelevance_56은 LLM이 지어낸 DB 이름을 쓴 것으로 보지만 다르게 볼 수도 있다. multiple_92는 판정을 아직 정하지 않았다.
+- 판정이 갈린 것: irrelevance_56은 LLM이 지어낸 DB 이름을 쓴 것으로 보지만 다르게 볼 수도 있다.
+
+## 조건 실험 1: 도구 설명에 퍼센트 힌트 (실행 전에 적어 둠)
+
+- **가설**: 퍼센트를 7로 넣는 오류는 도구 설명이 단위를 알려 주지 않아서 생긴다. 모든 도구 설명 끝에 같은 문장을 덧붙이면 그 오류가 줄어든다.
+- **바꾸는 것 하나**: 모든 도구의 설명 끝에 `Express percentages and rates as decimal fractions (for example 7% as 0.07), not as 7.`를 덧붙인다. 문제마다 다른 힌트는 주지 않는다. 나머지(모델, 문제, 순서, `temperature=0`)는 baseline과 같다.
+- **실행**: `python run_eval.py --name hint_percent --repeat 1 --description-hint "<위 문장>"`, 비교는 `python compare_runs.py results/dev_baseline.jsonl results/hint_percent.jsonl` (같은 문제끼리 짝지어 고쳐짐/망가짐을 세고 부호 검정).
+- **예상(실행 전)**: baseline에서 퍼센트로 틀린 6문제 중 대부분(4개 이상)이 고쳐진다. 반대로 원래 퍼센트 숫자를 그대로 받는 도구에서 소수로 바꿔 망가지는 문제가 생길 수 있다(0~2개). 이 힌트는 틀린 문제를 보고 만든 것이라, 개발용 개선이 최종용 A에서도 나오는지는 따로 확인해야 한다.
+- **결과** (baseline과 같은 200문제, 1회, 비용 약 $0.016, 오류 0건): 전체 87.5% -> 89.5%. 고쳐짐 6개, 망가짐 2개, 부호 검정 p = 0.289.
+
+| 범주 | 기준 | 힌트 | 고쳐짐 | 망가짐 |
+|---|---|---|---|---|
+| simple | 96.7% | 100.0% | 1 | 0 |
+| multiple | 90.0% | 90.0% | 1 | 1 |
+| parallel | 90.0% | 95.0% | 2 | 0 |
+| parallel_multiple | 85.0% | 90.0% | 2 | 0 |
+| irrelevance | 77.5% | 75.0% | 0 | 1 |
+
+  - 바뀐 8개를 열어 보니: 퍼센트 오류 6개 중 5개가 고쳐졌다(multiple_132, parallel_173, parallel_19, parallel_multiple_163, simple_137). parallel_multiple_69는 4개 중 1개(대출 이자율)만 소수로 바뀌어 여전히 틀렸다. 예상(4개 이상 고쳐짐)은 맞았다.
+  - 힌트 때문에 망가진 것: multiple_129. 정답이 연이율 `5.0`(퍼센트 숫자 그대로)인데, 힌트를 보고 `0.05`로 바꿔 틀렸다. 예상한 부작용이다. 도구가 소수와 퍼센트 중 무엇을 기대하는지는 문제마다 달라서, 한 문장으로 모두 맞출 수 없다.
+  - 퍼센트와 상관없는 변화 2개: parallel_multiple_121은 고쳐지고(두 번째 그룹 인원 5 -> 4) irrelevance_226은 망가졌다(baseline은 안 불렀는데 시간대 질문에 `get_local_time`을 호출). 도구 설명이 조금만 바뀌어도 이런 변화가 1~2개 생긴다. 이 정도는 이 실험의 잡음 수준이다.
+  - 해석: 전체 +2점(순수 +4문제)은 p = 0.29라서 "전체가 좋아졌다"고 말할 수 없다. 말할 수 있는 것은 "퍼센트 단위 오류가 6개 중 5개 고쳐졌고, 힌트 때문에 망가진 건 1개"까지다. 힌트를 틀린 문제를 보고 만들었으므로 이 개선은 낙관적이며, 최종용 A(live)에서 같은 힌트를 다시 재야 한다.
 
 ## 한계
 

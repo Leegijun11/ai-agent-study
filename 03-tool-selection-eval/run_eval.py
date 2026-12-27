@@ -58,15 +58,18 @@ def convert_schema(node):
     return out
 
 
-def to_openai_tools(functions: list[dict]) -> tuple[list[dict], dict[str, str]]:
-    """BFCL 함수 목록 -> OpenAI tools, 그리고 API 이름 -> 원래 이름 표."""
+def to_openai_tools(functions: list[dict], hint: str = "") -> tuple[list[dict], dict[str, str]]:
+    """BFCL 함수 목록 -> OpenAI tools, 그리고 API 이름 -> 원래 이름 표.
+
+    hint: 있으면 모든 도구 설명 끝에 똑같이 덧붙인다(문제마다 다른 힌트를 주지 않는다).
+    """
     tools, name_map = [], {}
     for fn in functions:
         api_name = to_api_name(fn["name"])
         name_map[api_name] = fn["name"]
         tools.append({"type": "function", "function": {
             "name": api_name,
-            "description": fn.get("description", ""),
+            "description": (fn.get("description", "") + (" " + hint if hint else "")).strip(),
             "parameters": convert_schema(fn.get("parameters", {"type": "dict", "properties": {}})),
         }})
     return tools, name_map
@@ -100,7 +103,7 @@ def sample(items: list[dict], category: str, n: int, seed: int) -> list[dict]:
 
 def ask(client, model: str, item: dict, args) -> tuple[list[dict], dict, str | None]:
     """LLM에게 한 번 묻고 (호출 목록, 토큰 사용량, 오류 메시지)를 돌려준다."""
-    tools, name_map = to_openai_tools(item["function"])
+    tools, name_map = to_openai_tools(item["function"], args.description_hint)
     kwargs = dict(model=model, messages=item["question"][0], tools=tools, temperature=0)
     if args.tool_choice:
         kwargs["tool_choice"] = args.tool_choice
@@ -144,6 +147,7 @@ def main(client=None) -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--model", default=os.environ.get("OPENAI_MODEL", "gpt-4o-mini"))
     ap.add_argument("--tool-choice", choices=["auto", "required", "none"], help="기본은 지정하지 않음(API 기본값)")
+    ap.add_argument("--description-hint", default="", help="모든 도구 설명 끝에 덧붙일 문장 (조건 실험용)")
     ap.add_argument("--name", default="run", help="결과 파일 이름 (results/<name>.jsonl)")
     ap.add_argument("--smoke", action="store_true", help="범주마다 6문제, 1회만")
     ap.add_argument("--dry-run", action="store_true", help="API를 부르지 않고 문제와 도구 변환만 확인")
@@ -186,7 +190,7 @@ def main(client=None) -> None:
             for i, item in enumerate(selected, 1):
                 calls, usage, error = ask(client, args.model, item, args)
                 row = {"id": item["id"], "category": item["category"], "repeat": rep, "model": args.model,
-                       "calls": calls, "correct": bool(error is None and grade(calls, item["gold"])),
+                       "hint": args.description_hint, "calls": calls, "correct": bool(error is None and grade(calls, item["gold"])),
                        "usage": usage, "error": error}
                 rows.append(row)
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
