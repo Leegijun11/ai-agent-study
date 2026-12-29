@@ -1,0 +1,10 @@
+[
+  {"id": "general_01", "product": "SearchFlow", "question": "What does the HTTP status code 404 mean?"},
+  {"id": "general_02", "product": "EdgeForce", "question": "What is 17 multiplied by 23?"},
+  {"id": "general_03", "product": "AnomalyForce", "question": "What does the acronym API stand for?"},
+  {"id": "general_04", "product": "ForecastForce", "question": "What is the capital city of France?"},
+  {"id": "general_05", "product": "SearchForce", "question": "In one sentence, what is the difference between a process and a thread?"},
+  {"id": "general_06", "product": "AutoTuneForce", "question": "How many kilometers are there in 5 miles? Round to one decimal place."},
+  {"id": "general_07", "product": "SearchFlow", "question": "In general, what is the purpose of a pull request in software development?"},
+  {"id": "general_08", "product": "EdgeForce", "question": "In general, what is a Slack channel used for?"}
+]

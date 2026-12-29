@@ -11,3 +11,5 @@ __pycache__/
 
 # 03 실험 결과 (실행할 때마다 생김)
 03-tool-selection-eval/results/
+04-mcp-server/data/
+04-mcp-server/results/
