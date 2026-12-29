@@ -25,7 +25,7 @@ SYSTEM_PROMPT = (
     "- If the records do not contain the answer, say so plainly."
 )
 PAGE = """<!doctype html>
-<html lang="ko"><meta charset="utf-8"><title>Tellus MCP 데모</title>
+<html lang="ko"><meta charset="utf-8"><title>MCP 데모</title>
 <style>
  body{font-family:system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 12px;color:#222}
  h1{font-size:18px} label{font-size:13px;color:#555}
@@ -35,10 +35,10 @@ PAGE = """<!doctype html>
  .out{margin-top:16px} .log{margin-top:12px;font-size:12px;color:#444}
  .log div{border-left:3px solid #8ab;padding:3px 8px;margin:4px 0;background:#f2f6f8;word-break:break-all}
 </style>
-<h1>Tellus 기록 질문하기 (MCP 서버 + LLM)</h1>
+<h1>사내 기록 질문하기 (MCP 서버 + LLM)</h1>
 <label>제품 <select id="product">__OPTIONS__</select></label>
 <div style="margin-top:8px"><label>입력창</label>
-<textarea id="q" placeholder="예: SearchFlow에서 다국어 지원과 관련된 PR을 찾아 줘"></textarea></div>
+<textarea id="q" spellcheck="false" placeholder="예: SearchFlow에서 다국어 지원과 관련된 PR을 찾아 줘"></textarea></div>
 <button id="go">질문하기</button> <span id="state" style="font-size:13px;color:#777"></span>
 <div class="out"><label>출력창</label><div class="box" id="answer"></div></div>
 <div class="log"><label>도구 호출 기록</label><div id="calls"></div></div>

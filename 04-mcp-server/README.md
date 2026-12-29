@@ -32,6 +32,33 @@ python test_server.py ; python test_app.py # 무료 시험
 - 질문 `What does HTTP 404 mean?`: 도구를 부르지 않고 바로 답했습니다.
 - 한 번 쓴 도구 호출은 화면 아래에 남아서, 모델이 서버의 도구를 어떻게 쓰는지 눈으로 볼 수 있습니다.
 
+## Claude Code(호스트)에 연결해 보기
+
+같은 `server.py`를 내 화면이 아니라 Claude Code에 붙여서 도구가 불리는지만 확인했습니다. 서버 코드는 바꾸지 않았고, 서버를 켜는 명령을 Claude Code에 등록하는 것이 전부입니다.
+
+```
+claude mcp add records -e PRODUCT=SearchFlow -- <venv>\Scripts\python.exe <repo>\04-mcp-server\server.py
+```
+
+1. 등록 뒤 `/mcp`에서 `records`가 Local 서버로 `Connected`로 보입니다.
+
+   ![MCP 서버 목록](result/host_1_mcp_list.png)
+
+2. `records`를 열면 서버가 내놓은 도구 7개가 그대로 보입니다.
+
+   ![도구 목록](result/host_2_tools.png)
+
+3. 질문 `SearchFlow에서 다국어 지원과 관련된 PR을 찾아 줘`를 하면 Claude Code가 `list_prs`를 여러 검색어로 부르고 `get_pr`로 세부를 읽습니다. (도구 결과 중 작성자 ID와 다른 저장소 기록이 보이는 줄은 가렸습니다.)
+
+   ![도구 호출 1](result/host_3_calls_1.png)
+   ![도구 호출 2](result/host_4_calls_2.png)
+
+4. 호출 결과를 표로 정리해 답했습니다. (작성자 열은 가렸습니다.)
+
+   ![답변](result/host_5_answer.png)
+
+확인한 것은 여기까지입니다. 서버가 내놓는 자료(`@`로 불러오기)와 질문 틀(`review_document`)이 Claude Code에서 어떻게 보이는지는 확인하지 않았습니다. 답의 정확도도 확인하지 않았습니다(요약 문장은 8건이라고 했지만 표에는 PR이 9개).
+
 ## 먼저 해 본 측정과, 성능 튜닝을 더 하지 않은 이유
 
 도구 세트를 바꿔 가며 질문 92개로 정확도를 재는 실험을 먼저 했습니다([DESIGN.md](DESIGN.md)). 값을 내야 하는 문제 34개 중 3~5개만 정확히 맞았고, 도구 세트에 따른 차이는 구분하지 못했습니다. 점수를 올리는 수정도 몇 번 해 봤지만(기록은 git `c8ab5f6`) 되돌렸습니다. 이유는 이렇습니다.
