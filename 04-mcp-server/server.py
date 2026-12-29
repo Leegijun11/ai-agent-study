@@ -4,9 +4,8 @@
   PRODUCT       제품 이름 (필수. 예: SearchFlow)
   TOOLSET       B(독립 7개, 기본) 또는 A(겹침 11개)
   DESC_VARIANT  basic(기본) 또는 avoid ("이럴 때는 쓰지 않는다" 문장 추가, 세트 B에서만)
-  EXTRA_TOOLS   추가 도구 이름 (쉼표로 구분, 수정 1차: count_by)
   TOOL_MAX_CHARS 도구 결과를 자르는 글자 수 (기본 4000)
-  HERB_DIR      말뭉치 위치 (기본 ../Tellus/data/herb)
+  HERB_DIR      말뭉치 위치 (기본 04-mcp-server/data/herb)
 
 주의: stdio에서는 표준출력이 통신 채널이라 print()를 쓰지 않는다.
 """
@@ -28,11 +27,25 @@ def build_server() -> tuple[MCPServer, list[dict]]:
         toolset=os.environ.get("TOOLSET", "B"),
         variant=os.environ.get("DESC_VARIANT", "basic"),
         max_chars=int(os.environ.get("TOOL_MAX_CHARS", "4000")),
-        extras=tuple(x for x in os.environ.get("EXTRA_TOOLS", "").split(",") if x),
     )
     server = MCPServer(f"tellus-{product}")
     for name, fn, description in tools:
         server.add_tool(fn, name=name, description=description)
+
+    # 도구 말고 MCP의 다른 두 가지: 자료(resource)와 질문 틀(prompt)
+    def read_record(record_id: str) -> str:
+        r = corpus.get_record(record_id)
+        return r["text"] if r else f"No record with id '{record_id}'."
+
+    server.resource("tellus://record/{record_id}", name="record",
+                    description="Full text of one document, meeting transcript or URL record by its id.")(read_record)
+
+    def review_document(record_id: str, role: str = "Product Manager") -> str:
+        return (f"Read the record '{record_id}' of {product} with the tools, then list the three most important "
+                f"improvements a {role} would suggest. Quote the sentences you rely on.")
+
+    server.prompt(name="review_document",
+                  description="A ready-made request: review one document from a given role's point of view.")(review_document)
     return server, answers
 
 

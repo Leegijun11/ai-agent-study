@@ -17,7 +17,6 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
-import workflows
 CONDITIONS = {"C1": ("A", "basic"), "C2": ("B", "basic"), "C3": ("B", "avoid")}
 PRICE = {"gpt-6-luna": (0.10, 0.50), "gpt-6.1-terra": (1.00, 5.00), "gpt-4o-mini": (0.15, 0.60)}  # $/1M 토큰 (입력, 출력)
 SYSTEM_PROMPT = (
@@ -30,27 +29,6 @@ SYSTEM_PROMPT = (
 )
 
 
-# 수정 1차 (DESIGN.md "수정 1차"): 프롬프트에 붙이는 지침. 1 = 조건 확인, 2 = PR 선택. 3 = count_by 도구(서버 쪽).
-FIX_RULES = {
-    "1": (
-        "- Before answering, check every specific condition in the question (a company name, a person's role, a status, a "
-        "reason). A company name counts only if it appears in the records you read. A role counts only if a record "
-        "states it; a person commenting on a document does not make them hold a role. If a condition cannot be found "
-        "after about 3 targeted searches, stop searching and call submit_answer with answerable=false."
-    ),
-    "2": (
-        "- For questions about pull requests: first filter list_prs by the status the question implies (PRs that "
-        "\"need to be merged\" or \"need to be closed\" are still open), then compare the titles and summaries of ALL "
-        "candidates with the topic and submit every PR that matches, not only the first similar one. A question about "
-        "PRs that were \"reverted\" asks for the original PR that was later reverted, not for the Revert PR itself."
-    ),
-}
-
-
-def system_prompt(fixes: str) -> str:
-    return SYSTEM_PROMPT + "".join("\n" + FIX_RULES[f] for f in fixes if f in FIX_RULES)
-
-
 def to_openai_tools(mcp_tools) -> list[dict]:
     return [{"type": "function", "function": {"name": t.name, "description": t.description or "",
                                               "parameters": t.input_schema}} for t in mcp_tools]
@@ -61,56 +39,23 @@ def result_text(res) -> str:
     return ("[tool error] " + text) if res.is_error else text
 
 
-async def run_routed(route, q, session, client, model, row, args) -> None:
-    """수정 2차 경로: 코드가 절차를 쥐고 MCP 도구로 조회하고, 모델은 조건 뽑기/점수/고르기만 한다."""
-    async def call_tool(name, arguments):
-        res = await session.call_tool(name, arguments)
-        out = result_text(res)
-        row["calls"].append({"name": name, "args": arguments, "result_chars": len(out), "error": res.is_error})
-        return out
-
-    async def llm(system, user):
-        kwargs = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                  "temperature": 0}
-        if args.reasoning_effort != "default":
-            kwargs["reasoning_effort"] = args.reasoning_effort
-        resp = await asyncio.to_thread(lambda: client.chat.completions.create(**kwargs))
-        if resp.usage:
-            row["usage"]["in"] += resp.usage.prompt_tokens
-            row["usage"]["out"] += resp.usage.completion_tokens
-        row["steps"] += 1
-        return resp.choices[0].message.content or ""
-
-    out = await workflows.run_route(route, q["question"], call_tool, llm)
-    row["route_info"] = out["info"]
-    row["submit"] = {"values": out["values"], "evidence_ids": [], "answerable": out["answerable"]}
-    row["calls"].append({"name": "submit_answer", "args": row["submit"], "result_chars": 0, "error": False})
-
-
 async def run_question(client, model: str, q: dict, condition: str, args) -> dict:
     """한 질문을 끝까지 돌리고 기록 한 줄을 돌려준다."""
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
     toolset, variant = CONDITIONS[condition]
-    route = workflows.classify(q["question"]) if args.route else None
     env = {**os.environ, "PRODUCT": q["product"], "TOOLSET": toolset, "DESC_VARIANT": variant,
-           "TOOL_MAX_CHARS": str(20000 if route else args.max_chars), "PYTHONIOENCODING": "utf-8",
-           "EXTRA_TOOLS": "count_by" if "3" in args.fixes else ""}
+           "TOOL_MAX_CHARS": str(args.max_chars), "PYTHONIOENCODING": "utf-8"}
     params = StdioServerParameters(command=sys.executable, args=[str(HERE / "server.py")], env=env, cwd=str(HERE))
-    row = {"id": q["id"], "type": q["type"], "product": q["product"],
-           "condition": condition + (f"+F{args.fixes}" if args.fixes else "") + ("+R" if args.route else ""),
-           "route": route, "model": model,
+    row = {"id": q["id"], "type": q["type"], "product": q["product"], "condition": condition, "model": model,
            "calls": [], "submit": None, "final_text": "", "steps": 0, "usage": {"in": 0, "out": 0},
            "hit_step_limit": False, "error": None}
-    messages = [{"role": "system", "content": system_prompt(args.fixes)}, {"role": "user", "content": q["question"]}]
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": q["question"]}]
     try:
         async with stdio_client(params) as (r, w):
             async with ClientSession(r, w) as session:
                 await session.initialize()
-                if route:
-                    await run_routed(route, q, session, client, model, row, args)
-                    return row
                 tools = to_openai_tools((await session.list_tools()).tools)
                 for step in range(args.max_steps):
                     row["steps"] = step + 1
@@ -221,8 +166,7 @@ async def main_async(args) -> None:
     from openai import OpenAI
     load_dotenv(HERE.parent / ".env")
     client = OpenAI()
-    tag = args.condition + (f"F{args.fixes}" if args.fixes else "") + ("R" if args.route else "")
-    out = Path(args.out) if args.out else HERE / "results" / f"{tag}_{args.model}.jsonl"
+    out = Path(args.out) if args.out else HERE / "results" / f"{args.condition}_{args.model}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     done = set()
     if args.resume and out.exists():
@@ -230,7 +174,7 @@ async def main_async(args) -> None:
     elif out.exists():
         raise SystemExit(f"{out}가 이미 있습니다. 이어서 하려면 --resume, 새로 하려면 파일을 옮기세요.")
     todo = [q for q in questions if q["id"] not in done]
-    print(f"{tag} {args.model}: {len(todo)}문항 실행 (이미 한 {len(done)}문항 건너뜀)")
+    print(f"{args.condition} {args.model}: {len(todo)}문항 실행 (이미 한 {len(done)}문항 건너뜀)")
     sem, lock = asyncio.Semaphore(args.workers), asyncio.Lock()
     total = {"in": 0, "out": 0}
 
@@ -258,8 +202,6 @@ def parse_args(argv=None):
     p.add_argument("--condition", choices=list(CONDITIONS), required=True)
     p.add_argument("--model", default="gpt-6-luna")
     p.add_argument("--reasoning-effort", default="none", help="none|low|...|default(보내지 않음)")
-    p.add_argument("--fixes", default="", help="수정 1차: 1=조건 확인 지침, 2=PR 선택 지침, 3=count_by 도구 (예: 12)")
-    p.add_argument("--route", action="store_true", help="수정 2차: PR/사람 질문은 코드가 절차를 쥐는 경로로 (workflows.py)")
     p.add_argument("--max-steps", type=int, default=8)
     p.add_argument("--max-chars", type=int, default=3000, help="도구 결과 최대 글자 수")
     p.add_argument("--limit", type=int, help="유형이 섞이게 앞에서 N문항만")

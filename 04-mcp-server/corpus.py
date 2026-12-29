@@ -1,6 +1,6 @@
 """Tellus 말뭉치(제품 하나)를 읽어 읽기 전용 조회 기능을 제공한다.
 
-- 데이터는 저장소에 없다. 환경변수 HERB_DIR(기본: ../Tellus/data/herb)에서 읽는다.
+- 데이터는 저장소에 없다. 환경변수 HERB_DIR(기본: 04-mcp-server/data/herb)에서 읽는다.
 - Tellus 과제 규칙상 쓰면 안 되는 team, customers 필드는 읽자마자 버리고 어디에도 노출하지 않는다.
 - 제품은 LLM 인자가 아니라 서버를 띄울 때 정한다(환경변수 PRODUCT). 02에서 배운
   "범위는 호출자가 아니라 서버가 정한다"의 적용이다.
@@ -14,7 +14,7 @@ from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).parent
-DEFAULT_HERB = HERE.parents[1] / "Tellus" / "data" / "herb"
+DEFAULT_HERB = HERE / "data" / "herb"  # 이 폴더에 복사해 둔 말뭉치 (git에는 올리지 않음)
 HERB_DIR = Path(os.environ.get("HERB_DIR", str(DEFAULT_HERB)))
 PRODUCTS = ["AnomalyForce", "AutoTuneForce", "EdgeForce", "ForecastForce", "SearchFlow", "SearchForce"]
 TOKEN = re.compile(r"[a-z0-9]+")
@@ -136,33 +136,6 @@ class Corpus:
             if ref in (p.get("link"), str(p.get("number")), p.get("id")) or p.get("link", "").endswith("/pull/" + ref):
                 return p
         return None
-
-    # ---- 집계 (count_by 도구용) ----
-    def count_slack(self, query: str | None, group_by: str):
-        words = set(tokenize(query or ""))
-        key = {"author": "author", "channel": "channel", "date": "date"}[group_by]
-        counts: dict[str, int] = defaultdict(int)
-        total = 0
-        for m in self.messages:
-            if words and not words <= set(tokenize(m["text"])):
-                continue
-            counts[m[key]] += 1
-            total += 1
-        return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])), total
-
-    def count_prs(self, query: str | None, status: str | None, group_by: str):
-        words = set(tokenize(query or ""))
-        counts: dict[str, int] = defaultdict(int)
-        total = 0
-        for p in self.prs:
-            if status and self.pr_status(p) != status:
-                continue
-            if words and not words <= set(tokenize(f"{p.get('title', '')} {p.get('summary', '')}")):
-                continue
-            key = self.pr_status(p) if group_by == "status" else str(p.get("user", {}).get("login", ""))
-            counts[key] += 1
-            total += 1
-        return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])), total
 
     # ---- 문서, 회의록, URL ----
     def list_records(self, kind: str):
