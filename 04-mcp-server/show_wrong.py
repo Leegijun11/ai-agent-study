@@ -35,6 +35,8 @@ def main():
     ap.add_argument("--model", default="gpt-6-luna")
     ap.add_argument("--replay", action="store_true")
     ap.add_argument("--snippet", type=int, default=250)
+    ap.add_argument("--per-category", type=int, help="분류마다 무작위로 N개만 (시드 고정)")
+    ap.add_argument("--seed", type=int, default=42)
     a = ap.parse_args()
     gold = scorer.load_gold()
     rows = scorer.load_rows(str(HERE / "results" / f"{a.condition}_{a.model}.jsonl"))
@@ -51,7 +53,16 @@ def main():
 
     wrong = [(r, gold[r["id"]]) for r in rows if r["type"] != "general" and not scorer.grade(r, gold[r["id"]])["correct"]]
     cats = Counter(category(r, g) for r, g in wrong)
-    lines = [f"조건 {a.condition} ({a.model}): 틀린 과제 문항 {len(wrong)}개", ""]
+    total_wrong = len(wrong)
+    if a.per_category:
+        import random
+        rng = random.Random(a.seed)
+        picked = []
+        for k in CAT:
+            group = [x for x in wrong if category(*x) == k]
+            picked += rng.sample(group, min(a.per_category, len(group)))
+        wrong = picked
+    lines = [f"조건 {a.condition} ({a.model}): 틀린 과제 문항 {total_wrong}개" + (f" 중 분류별 무작위 {a.per_category}개(시드 {a.seed}) = {len(wrong)}개" if a.per_category else ""), ""]
     lines += [f"  {CAT[k]}: {v}개" for k, v in cats.most_common()]
     lines += ["", "=" * 70]
     for n, (r, g) in enumerate(wrong, 1):
@@ -70,7 +81,7 @@ def main():
                 except Exception as e:  # noqa
                     lines.append(f"     (재실행 실패: {e})")
         lines.append("-" * 70)
-    out = HERE / "results" / f"wrong_{a.condition}.txt"
+    out = HERE / "results" / f"wrong_{a.condition}{'_sample' if a.per_category else ''}.txt"
     out.write_text("\n".join(lines), encoding="utf-8")
     print(f"{out}  ({len(wrong)}개)")
     for k, v in cats.most_common():

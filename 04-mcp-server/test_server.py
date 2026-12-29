@@ -89,6 +89,22 @@ def test_overlap_tools(c: Corpus):
     check("found" in t["find_pr_by_topic"]("search"), "find_pr_by_topic은 list_prs와 겹친다")
 
 
+def test_count_by(c: Corpus):
+    tools, _ = make_tools(c, "B", extras=("count_by",))
+    check(len(tools) == 8 and tools[-1][0] == "count_by", "extras=count_by면 도구가 8개")
+    check(len(make_tools(c, "B")[0]) == 7, "extras가 없으면 그대로 7개")
+    t = by_name(tools)
+    out = t["count_by"]("slack", "author")
+    check(str(len(c.messages)) in out.split()[0], "count_by: 조건이 없으면 전체 메시지 수")
+    out = t["count_by"]("prs", "status")
+    total = len(c.prs)
+    check(out.startswith(f"{total} records"), "count_by: PR 상태별 합이 전체 PR 수")
+    check(t["count_by"]("prs", "channel").startswith("For prs"), "count_by: 잘못된 group_by 안내")
+    open_n = len([p for p in c.prs if c.pr_status(p) == "open"])
+    check(t["count_by"]("prs", "author", status="open").startswith(f"{open_n} records"), "count_by: status 필터")
+    check(t["count_by"]("slack", "channel", query="zzzznotaword").startswith("0 records"), "count_by: AND 검색어가 없으면 0건")
+
+
 async def stdio_smoke():
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -110,7 +126,7 @@ async def stdio_smoke():
 if __name__ == "__main__":
     corpus = Corpus(PRODUCT)
     for fn in (test_tool_sets, test_no_forbidden_fields, test_results, test_truncation_and_paging,
-               test_submit, test_overlap_tools):
+               test_submit, test_overlap_tools, test_count_by):
         fn(corpus)
     asyncio.run(stdio_smoke())
     print(f"\n{passed}개 통과")

@@ -59,6 +59,14 @@ DESCRIPTIONS: dict[str, tuple[str, str]] = {
         "question, set answerable to false and leave values empty. Call it once, when you are done.",
         "",
     ),
+    # ---- 수정 1차: 집계 도구 (EXTRA_TOOLS=count_by 일 때만 서버에 추가) ----
+    "count_by": (
+        "Count records and group the counts. source is slack (messages) or prs (pull requests). group_by is "
+        "author, channel or date for slack, and author or status for prs. query (optional): only records that "
+        "contain ALL of these words are counted. status (optional, prs only): open, merged or closed_unmerged. "
+        "Returns the total and the top 10 groups. It counts word matches, it does not understand meaning.",
+        "",
+    ),
     # ---- 세트 A에만 있는 겹치는 도구 ----
     "search_all": (
         "Search everything of this product (Slack messages, pull requests, documents, meetings, URLs) by "
@@ -118,7 +126,8 @@ def _record_line(r: dict) -> str:
     return f"{r['id']} | {r['type']} | {r['date']} | author: {r['author']}"
 
 
-def make_tools(c: Corpus, toolset: str = "B", variant: str = "basic", max_chars: int = 4000):
+def make_tools(c: Corpus, toolset: str = "B", variant: str = "basic", max_chars: int = 4000,
+               extras: tuple[str, ...] = ()):
     """(이름, 함수, 설명) 목록을 만든다. 함수의 타입 힌트가 입력값 규격이 된다."""
     answers: list[dict] = []  # submit_answer로 받은 답 (시험과 실행기가 읽는다)
 
@@ -168,6 +177,19 @@ def make_tools(c: Corpus, toolset: str = "B", variant: str = "basic", max_chars:
         answers.append({"values": list(values), "evidence_ids": list(evidence_ids or []), "answerable": answerable})
         return "Answer recorded."
 
+    def count_by(source: Literal["slack", "prs"], group_by: str, query: str | None = None,
+                 status: Status | None = None) -> str:
+        if source == "slack":
+            if group_by not in ("author", "channel", "date"):
+                return "For slack, group_by must be author, channel or date."
+            groups, total = c.count_slack(query, group_by)
+        else:
+            if group_by not in ("author", "status"):
+                return "For prs, group_by must be author or status."
+            groups, total = c.count_prs(query, status, group_by)
+        top = "\n".join(f"{k}: {n}" for k, n in groups[:10]) or "No matches."
+        return clip(f"{total} records matched, {len(groups)} groups. Top 10:\n{top}", max_chars)
+
     # ---- 세트 A에만 있는, 기능이 겹치는 도구 ----
     def search_all(query: str) -> str:
         parts = [f"Slack: " + " || ".join(_msg_line(m, 120) for m in c.search_slack(query)[0][:5])]
@@ -188,9 +210,9 @@ def make_tools(c: Corpus, toolset: str = "B", variant: str = "basic", max_chars:
         "search_slack": search_slack, "read_slack_day": read_slack_day, "list_prs": list_prs, "get_pr": get_pr,
         "list_records": list_records, "get_record": get_record, "submit_answer": submit_answer,
         "search_all": search_all, "find_messages": find_messages, "get_thread": get_thread,
-        "find_pr_by_topic": find_pr_by_topic,
+        "find_pr_by_topic": find_pr_by_topic, "count_by": count_by,
     }
-    names = SET_A if toolset.upper() == "A" else SET_B
+    names = (SET_A if toolset.upper() == "A" else SET_B) + [e for e in extras if e in funcs]
     tools = []
     for name in names:
         basic, avoid = DESCRIPTIONS[name]

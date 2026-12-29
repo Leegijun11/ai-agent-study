@@ -29,6 +29,27 @@ SYSTEM_PROMPT = (
 )
 
 
+# 수정 1차 (DESIGN.md "수정 1차"): 프롬프트에 붙이는 지침. 1 = 조건 확인, 2 = PR 선택. 3 = count_by 도구(서버 쪽).
+FIX_RULES = {
+    "1": (
+        "- Before answering, check every specific condition in the question (a company name, a person's role, a status, a "
+        "reason). A company name counts only if it appears in the records you read. A role counts only if a record "
+        "states it; a person commenting on a document does not make them hold a role. If a condition cannot be found "
+        "after about 3 targeted searches, stop searching and call submit_answer with answerable=false."
+    ),
+    "2": (
+        "- For questions about pull requests: first filter list_prs by the status the question implies (PRs that "
+        "\"need to be merged\" or \"need to be closed\" are still open), then compare the titles and summaries of ALL "
+        "candidates with the topic and submit every PR that matches, not only the first similar one. A question about "
+        "PRs that were \"reverted\" asks for the original PR that was later reverted, not for the Revert PR itself."
+    ),
+}
+
+
+def system_prompt(fixes: str) -> str:
+    return SYSTEM_PROMPT + "".join("\n" + FIX_RULES[f] for f in fixes if f in FIX_RULES)
+
+
 def to_openai_tools(mcp_tools) -> list[dict]:
     return [{"type": "function", "function": {"name": t.name, "description": t.description or "",
                                               "parameters": t.input_schema}} for t in mcp_tools]
@@ -46,12 +67,14 @@ async def run_question(client, model: str, q: dict, condition: str, args) -> dic
 
     toolset, variant = CONDITIONS[condition]
     env = {**os.environ, "PRODUCT": q["product"], "TOOLSET": toolset, "DESC_VARIANT": variant,
-           "TOOL_MAX_CHARS": str(args.max_chars), "PYTHONIOENCODING": "utf-8"}
+           "TOOL_MAX_CHARS": str(args.max_chars), "PYTHONIOENCODING": "utf-8",
+           "EXTRA_TOOLS": "count_by" if "3" in args.fixes else ""}
     params = StdioServerParameters(command=sys.executable, args=[str(HERE / "server.py")], env=env, cwd=str(HERE))
-    row = {"id": q["id"], "type": q["type"], "product": q["product"], "condition": condition, "model": model,
+    row = {"id": q["id"], "type": q["type"], "product": q["product"],
+           "condition": condition + (f"+F{args.fixes}" if args.fixes else ""), "model": model,
            "calls": [], "submit": None, "final_text": "", "steps": 0, "usage": {"in": 0, "out": 0},
            "hit_step_limit": False, "error": None}
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": q["question"]}]
+    messages = [{"role": "system", "content": system_prompt(args.fixes)}, {"role": "user", "content": q["question"]}]
     try:
         async with stdio_client(params) as (r, w):
             async with ClientSession(r, w) as session:
@@ -166,7 +189,8 @@ async def main_async(args) -> None:
     from openai import OpenAI
     load_dotenv(HERE.parent / ".env")
     client = OpenAI()
-    out = Path(args.out) if args.out else HERE / "results" / f"{args.condition}_{args.model}.jsonl"
+    tag = args.condition + (f"F{args.fixes}" if args.fixes else "")
+    out = Path(args.out) if args.out else HERE / "results" / f"{tag}_{args.model}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     done = set()
     if args.resume and out.exists():
@@ -174,7 +198,7 @@ async def main_async(args) -> None:
     elif out.exists():
         raise SystemExit(f"{out}가 이미 있습니다. 이어서 하려면 --resume, 새로 하려면 파일을 옮기세요.")
     todo = [q for q in questions if q["id"] not in done]
-    print(f"{args.condition} {args.model}: {len(todo)}문항 실행 (이미 한 {len(done)}문항 건너뜀)")
+    print(f"{tag} {args.model}: {len(todo)}문항 실행 (이미 한 {len(done)}문항 건너뜀)")
     sem, lock = asyncio.Semaphore(args.workers), asyncio.Lock()
     total = {"in": 0, "out": 0}
 
@@ -202,6 +226,7 @@ def parse_args(argv=None):
     p.add_argument("--condition", choices=list(CONDITIONS), required=True)
     p.add_argument("--model", default="gpt-6-luna")
     p.add_argument("--reasoning-effort", default="none", help="none|low|...|default(보내지 않음)")
+    p.add_argument("--fixes", default="", help="수정 1차: 1=조건 확인 지침, 2=PR 선택 지침, 3=count_by 도구 (예: 12)")
     p.add_argument("--max-steps", type=int, default=8)
     p.add_argument("--max-chars", type=int, default=3000, help="도구 결과 최대 글자 수")
     p.add_argument("--limit", type=int, help="유형이 섞이게 앞에서 N문항만")

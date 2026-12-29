@@ -137,6 +137,33 @@ class Corpus:
                 return p
         return None
 
+    # ---- 집계 (count_by 도구용) ----
+    def count_slack(self, query: str | None, group_by: str):
+        words = set(tokenize(query or ""))
+        key = {"author": "author", "channel": "channel", "date": "date"}[group_by]
+        counts: dict[str, int] = defaultdict(int)
+        total = 0
+        for m in self.messages:
+            if words and not words <= set(tokenize(m["text"])):
+                continue
+            counts[m[key]] += 1
+            total += 1
+        return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])), total
+
+    def count_prs(self, query: str | None, status: str | None, group_by: str):
+        words = set(tokenize(query or ""))
+        counts: dict[str, int] = defaultdict(int)
+        total = 0
+        for p in self.prs:
+            if status and self.pr_status(p) != status:
+                continue
+            if words and not words <= set(tokenize(f"{p.get('title', '')} {p.get('summary', '')}")):
+                continue
+            key = self.pr_status(p) if group_by == "status" else str(p.get("user", {}).get("login", ""))
+            counts[key] += 1
+            total += 1
+        return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])), total
+
     # ---- 문서, 회의록, URL ----
     def list_records(self, kind: str):
         return [r for r in self.records.values() if r["kind"] == kind]

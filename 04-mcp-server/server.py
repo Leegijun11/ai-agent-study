@@ -4,6 +4,7 @@
   PRODUCT       제품 이름 (필수. 예: SearchFlow)
   TOOLSET       B(독립 7개, 기본) 또는 A(겹침 11개)
   DESC_VARIANT  basic(기본) 또는 avoid ("이럴 때는 쓰지 않는다" 문장 추가, 세트 B에서만)
+  EXTRA_TOOLS   추가 도구 이름 (쉼표로 구분, 수정 1차: count_by)
   TOOL_MAX_CHARS 도구 결과를 자르는 글자 수 (기본 4000)
   HERB_DIR      말뭉치 위치 (기본 ../Tellus/data/herb)
 
@@ -27,6 +28,7 @@ def build_server() -> tuple[MCPServer, list[dict]]:
         toolset=os.environ.get("TOOLSET", "B"),
         variant=os.environ.get("DESC_VARIANT", "basic"),
         max_chars=int(os.environ.get("TOOL_MAX_CHARS", "4000")),
+        extras=tuple(x for x in os.environ.get("EXTRA_TOOLS", "").split(",") if x),
     )
     server = MCPServer(f"tellus-{product}")
     for name, fn, description in tools:

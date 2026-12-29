@@ -71,6 +71,14 @@ async def main():
     c3 = {t["function"]["name"]: t["function"]["description"] for t in first["tools"]}
     check("Do not use it" in c3["list_prs"], "C3 설명에 '쓰지 않는 경우'가 있다")
 
+    args3 = run_agent.parse_args(["--condition", "C2", "--fixes", "123", "--max-steps", "2"])
+    client3 = FakeClient(gold)
+    row3 = await run_agent.run_question(client3, "gpt-6-luna", pick["pr"], "C2", args3)
+    names3 = [t["function"]["name"] for t in client3.requests[0]["tools"]]
+    check(len(names3) == 8 and "count_by" in names3, "fixes=3이면 모델이 count_by를 본다")
+    check("answerable=false" in client3.requests[0]["messages"][0]["content"], "fixes=1이면 시스템 프롬프트에 지침")
+    check(row3["condition"] == "C2+F123", "기록에 수정 표시")
+
     graded = {r["type"]: scorer.grade(r, pick[r["type"]]) for r in rows}
     check(graded["general"]["correct"], "채점: 일반 질문은 호출이 없으면 맞다")
     check(graded["pr"]["correct"] and graded["pr"]["tp"] == len(pick["pr"]["gold_values"]), "채점: pr 값 일치")
@@ -82,6 +90,8 @@ async def main():
     check(s["cost"] is not None and s["cost"] > 0, "요약: 비용 계산")
 
 
+check("answerable=false" in run_agent.system_prompt("1") and "Revert PR" in run_agent.system_prompt("2"), "수정 지침이 프롬프트에 붙는다")
+check(run_agent.system_prompt("") == run_agent.SYSTEM_PROMPT, "수정이 없으면 프롬프트는 그대로")
 check(scorer.norm("EID_ab-12!") == "eidab12", "정규화: 소문자 + 문장부호 제거")
 check(scorer.mcnemar_exact(0, 0) == 1.0 and abs(scorer.mcnemar_exact(8, 1) - 0.0391) < 1e-3, "McNemar 정확 검정 (8 vs 1 -> p≈0.039)")
 check(abs(scorer.mcnemar_exact(12, 3) - 0.0352) < 1e-3, "McNemar (12 vs 3 -> p≈0.035)")
