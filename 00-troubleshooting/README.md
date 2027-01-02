@@ -76,3 +76,36 @@
 
 ### 코드 이동 흐름
 저장소 → 임시 서버(checkout) → `dist/`에 브라우저용 파일로 변환해 저장(build) → `sync`로 `dist/` 파일을 S3에 업로드 → 사용자가 요청하면 CloudFront가 S3에서 가져와 복사본(캐시)을 만듦
+
+## 3. 백엔드 GitHub Actions 워크플로 파일 이해하기
+
+프론트와 마찬가지로 **이해 정리**입니다. 프론트는 파일을 S3에 올리는 것으로 끝나지만, 백엔드는 **도커 이미지를 ECR에 올리고 배포 파일의 이미지 태그만 고칩니다.** 클러스터에는 직접 배포하지 않고, 반영은 ArgoCD가 합니다.
+
+- 파일: 백엔드 저장소(`k8s_backend_final`)의 `.github/workflows/deploy.yml`
+- 하는 일: main에 push하면 이미지를 만들어 ECR에 올리고, `k8s/deployment.yaml`의 이미지 태그를 새 것으로 바꿔 커밋합니다.
+
+### 실행 순서
+
+| 단계 | 하는 일 | 핵심 |
+|---|---|---|
+| 실행 조건 | main에 push할 때 | `on: push: branches: main` |
+| 권한 | 저장소에 쓸 수 있게 함 | `permissions: contents: write`, 마지막 커밋 push에 필요 |
+| 1. Checkout | 저장소 코드를 임시 서버로 내려받음 | Dockerfile, 앱 코드, `deployment.yaml`이 여기서 들어옴 |
+| 2. AWS 로그인 | 접근 키를 Secrets에서 꺼냄 | 키가 파일에 보이지 않음 |
+| 3. ECR 로그인 | 이미지를 올릴 저장소에 로그인 | `id: login-ecr`로 ECR 주소를 다음 단계에서 꺼내 씀 |
+| 4. QEMU, Buildx | arm64용 이미지를 만들 도구 준비 | 임시 서버는 x86이라 arm을 흉내 내는 도구가 필요. EKS 노드가 arm 서버여서 arm64로 맞춤 |
+| 5. 빌드, 푸시 | `docker buildx build --platform linux/arm64 ... --push` | 태그 두 개: 커밋 번호(`github.sha`), `latest`. `backend/` 폴더의 Dockerfile 사용 |
+| 6. 태그 수정 | `sed`로 `deployment.yaml`의 이미지 줄을 새 태그로 바꿈 | 파일이 옛 태그를 가리키면 클러스터는 새 이미지를 모름 |
+| 7. 커밋, push | 바뀐 `deployment.yaml`을 봇 이름으로 커밋 | 6번에서 고친 파일은 임시 서버에만 있어서, Git에 올려야 남음. 바뀐 게 없으면 커밋 안 함 |
+
+### 코드 이동 흐름
+저장소(GitHub) → 임시 서버(checkout) → Dockerfile로 이미지 제작(build) → ECR에 보관(push) → 배포 파일의 이미지 태그를 새 커밋 번호로 수정 → 봇이 Git에 커밋, push → 임시 서버 사라짐
+
+### 반영 흐름 (ArgoCD와 클러스터)
+1. ArgoCD가 Git의 `deployment.yaml`에서 **이미지 태그가 바뀐 것**을 감지합니다(ECR의 이미지가 아니라 Git의 파일을 봅니다).
+2. ArgoCD가 바뀐 파일을 클러스터에 싱크(적용)합니다.
+3. 클러스터가 새 태그의 이미지를 ECR에서 받아 새 컨테이너(파드)를 띄웁니다. 이때 새 코드가 반영됩니다(코드는 이미 이미지 안에 들어 있습니다).
+
+### 정리
+- 태그가 커밋 번호라서, main에 push할 때마다 이미지 내용이 같아도 새 이미지와 새 태그가 생깁니다. 어느 코드가 배포됐는지 추적되고, 옛 태그로 되돌릴 수도 있습니다.
+- 테스트나 린트 단계는 없습니다(프론트도 같습니다).
